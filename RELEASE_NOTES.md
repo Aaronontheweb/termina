@@ -1,3 +1,18 @@
+# Release Notes — Termina 0.17.2
+
+**Release date:** 2026-12-25
+
+####
+
+**Bug Fixes**
+
+- **An application no longer stops when a toast disappears during a render** ([#429](https://github.com/Aaronontheweb/termina/pull/429))
+  - The dismiss timer of a toast runs on another thread. When it cleared the toast in the middle of a render, `ToastOverlayNode.Render` threw a `NullReferenceException`, and the application stopped.
+  - Any toast could cause the crash: a copy, a paste, or the first `Ctrl+C`. The crash was rare, because the time window is very small.
+  - A render now uses one toast from start to end. A toast that expires during a render disappears in the next render.
+
+####
+
 # Release Notes — Termina 0.17.1
 
 **Release date:** 2026-10-27
