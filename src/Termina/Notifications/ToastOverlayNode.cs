@@ -32,21 +32,23 @@ internal sealed class ToastOverlayNode : LayoutNode, IInvalidatingNode
 
     public override void Render(IRenderContext context, Rect bounds)
     {
-        if (!bounds.HasArea || _currentToast is null)
+        // The dismiss timer clears the field on another thread, so one render reads it only once.
+        var toast = _currentToast;
+        if (!bounds.HasArea || toast is null)
             return;
 
-        var icon = _currentToast.Icon ?? char.ConvertFromUtf32(0x2713);
-        var message = $" {icon} {_currentToast.Message} ";
+        var icon = toast.Icon ?? char.ConvertFromUtf32(0x2713);
+        var message = $" {icon} {toast.Message} ";
         var width = Math.Min(bounds.Width, DisplayWidth.GetColumnCount(message) + 2);
         var height = 3;
         if (width <= 0 || bounds.Height < height)
             return;
 
-        var (x, y) = CalculatePosition(bounds, width, height, _currentToast.Position);
+        var (x, y) = CalculatePosition(bounds, width, height, toast.Position);
         var panelBounds = new Rect(x, y, width, height);
         var panelContext = context.CreateSubContext(panelBounds);
 
-        var borderColor = _currentToast.Color ?? Color.BrightGreen;
+        var borderColor = toast.Color ?? Color.BrightGreen;
         panelContext.SetForeground(borderColor);
         panelContext.WriteAt(0, 0, '╭');
         panelContext.WriteAt(1, 0, new string('─', Math.Max(0, width - 2)));
