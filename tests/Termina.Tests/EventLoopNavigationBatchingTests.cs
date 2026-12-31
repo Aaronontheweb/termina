@@ -6,6 +6,7 @@ using System.Threading.Channels;
 using R3;
 using Termina.Input;
 using Termina.Layout;
+using Termina.Navigation;
 using Termina.Reactive;
 using Termina.Rendering;
 using Termina.Terminal;
@@ -68,6 +69,40 @@ public class EventLoopNavigationBatchingTests
         Assert.Equal("/dest", app.CurrentPath);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Keys_queued_after_navigation_reach_the_new_page(bool goBack)
+    {
+        var app = CreateApp(navTarget: "/menu", watched: "menu");
+        app.RegisterRoute<Menu, NamedViewModel>("/menu");
+        var writer = GetEventChannel(app).Writer;
+        var enter = new KeyPressed(new ConsoleKeyInfo('\r', ConsoleKey.Enter, false, false, false));
+
+        if (goBack)
+        {
+            app.NavigateTo("/menu");
+            app.NavigateTo("/start");
+            writer.TryWrite(new NavigationBackRequested());
+        }
+        else
+        {
+            // Enter on the start page queues the navigation for the next batch.
+            writer.TryWrite(enter);
+            app.ProcessQueuedEvents(CancellationToken.None);
+        }
+
+        for (var i = 0; i < 3; i++)
+            writer.TryWrite(new KeyPressed(new ConsoleKeyInfo('\0', ConsoleKey.DownArrow, false, false, false)));
+        writer.TryWrite(enter);
+
+        app.ProcessQueuedEvents(CancellationToken.None);
+        app.ProcessQueuedEvents(CancellationToken.None);
+
+        Assert.Equal("/menu", app.CurrentPath);
+        Assert.Equal(["four"], Scenario.Confirmed);
+    }
+
     private static TerminaApplication CreateApp(string navTarget, string watched)
     {
         Scenario.Reset(navTarget, watched);
@@ -118,6 +153,7 @@ public class EventLoopNavigationBatchingTests
     private static class Scenario
     {
         public static List<string> Rendered { get; private set; } = [];
+        public static List<string> Confirmed { get; private set; } = [];
         public static string NavTarget { get; private set; } = "";
         public static string Watched { get; private set; } = "";
         public static TaskCompletionSource StartRendered { get; private set; } = New();
@@ -126,6 +162,7 @@ public class EventLoopNavigationBatchingTests
         public static void Reset(string navTarget, string watched)
         {
             Rendered = [];
+            Confirmed = [];
             NavTarget = navTarget;
             Watched = watched;
             StartRendered = New();
@@ -198,6 +235,22 @@ public class EventLoopNavigationBatchingTests
     private sealed class Start : ReactivePage<StartViewModel>
     {
         public override ILayoutNode BuildLayout() => new LogNode("start");
+    }
+
+    private sealed class Menu : ReactivePage<NamedViewModel>
+    {
+        public override ILayoutNode BuildLayout()
+        {
+            var list = Layouts.SelectionList("one", "two", "three", "four", "five");
+            list.SelectionConfirmed.Subscribe(items => Scenario.Confirmed.AddRange(items)).DisposeWith(Subscriptions);
+
+            // The list can receive keys only after the first render evaluates this factory.
+            return new DynamicLayoutNode(() =>
+            {
+                Focus.SetFocus(list);
+                return list;
+            });
+        }
     }
 
     private sealed class Named : ReactivePage<NamedViewModel>

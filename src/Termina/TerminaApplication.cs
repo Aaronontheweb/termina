@@ -997,11 +997,11 @@ public sealed class TerminaApplication : IInlineOutput
     }
 
     /// <summary>
-    /// Processes, in order, the events that are in the queue now, and then renders the page once.
+    /// Processes queued events in order up to the next navigation, then renders the page once.
     /// </summary>
     /// <remarks>
-    /// A render draws the whole page, so one render after a batch shows the same final state as one
-    /// render after each event. When a render takes longer than events arrive (for example a very
+    /// A render draws the whole page, so events on the same page can share a render.
+    /// When a render takes longer than events arrive (for example a very
     /// long line in a text area, with the cursor blink and redraw requests), a render after each
     /// event makes the queue grow without limit, and work posted to the loop, such as a shutdown,
     /// never runs. The batch holds only the events that were queued when it started. Events that
@@ -1019,6 +1019,10 @@ public sealed class TerminaApplication : IInlineOutput
                && reader.TryRead(out var evt))
         {
             renderNeeded = ProcessQueuedEvent(evt, renderNeeded);
+
+            // The first render can set focus on the new page. Leave later input in the queue until then.
+            if (evt is NavigationRequested or NavigationBackRequested)
+                break;
         }
 
         // Render after a shutdown request too, so the last frame shows every processed event.
